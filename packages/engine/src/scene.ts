@@ -35,6 +35,8 @@ const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", s
 const UI_DEPTH = 10000;
 /** タイトル画面の、文字のふちやボタンの文字の色 */
 const INK = "#0d1b2a";
+/** 終わってから、星と点数を出すまでの間（秒）。このあいだに画面を暗くする */
+const ENDING_SEC = 0.8;
 /** 結果の画面で、最初の星を出すまでと、次の星までの間（秒）。文化祭は2.8秒で次へ進むので、その中に収める */
 const FIRST_STAR_SEC = 0.4;
 const NEXT_STAR_SEC = 0.35;
@@ -171,6 +173,8 @@ export class GGScene extends Phaser.Scene {
   private blockedPresses = new Map<ControlInput, number>();
   private ui: Phaser.GameObjects.GameObject[] = [];
   private timeBar?: Phaser.GameObjects.Rectangle;
+  /** 終わったときに、少しずつ暗くする幕 */
+  private endDim?: Phaser.GameObjects.Rectangle;
   private countdownShown = -1;
   /** 結果の画面で、もう出した星の数 */
   private starsShown = 0;
@@ -262,7 +266,8 @@ export class GGScene extends Phaser.Scene {
         this.updatePlay(dt);
         break;
       case "ending":
-        if (this.phaseTime > 0.8) this.showResult();
+        this.endDim?.setAlpha(Math.min(1, this.phaseTime / ENDING_SEC));
+        if (this.phaseTime > ENDING_SEC) this.showResult();
         break;
       case "result":
         this.updateResult();
@@ -645,27 +650,36 @@ export class GGScene extends Phaser.Scene {
     stopMusic();
     this.log?.add(`ゲームが終わった（${cleared ? "クリア" : "失敗"}・星${stars}）`);
     this.setPhase("ending");
+    this.showHeading();
     runtime.playEnded?.();
   }
 
-  private showResult() {
+  /**
+   * 終わった瞬間に、音と見出しを出す。物は止まり曲も消えるので、何も出ない間があると、固まったように見える。
+   * 画面は少しずつ暗くして、終わったときの絵も見えるようにする
+   */
+  private showHeading() {
     const r = this.result!;
     this.clearUi();
-    this.setPhase("result");
     playSound(r.cleared ? "clear" : "fail");
-    this.uiDim(0.75);
-    // 点数や一言があるときは、上につめて場所をあける
-    const more = Boolean(r.score || r.message);
-    this.starsY = more ? 320 : 390;
+    this.endDim = this.uiDim(0.75).setAlpha(0);
     const heading = this.uiHeading(
       WIDTH / 2,
-      more ? 160 : 220,
+      // 点数や一言があるときは、上につめて場所をあける
+      r.score || r.message ? 160 : 220,
       r.heading || (r.cleared ? "クリア！" : "ざんねん…"),
       110,
       r.cleared ? "#ffd54f" : "#90caf9",
     );
     fitOneLine(heading, 110);
-    if (r.cleared) this.popIn(heading, 0.5);
+    this.popIn(heading, r.cleared ? 0.5 : 1.3);
+  }
+
+  private showResult() {
+    const r = this.result!;
+    this.setPhase("result");
+    const more = Boolean(r.score || r.message);
+    this.starsY = more ? 320 : 390;
     if (r.score) fitOneLine(this.uiHeading(WIDTH / 2, 450, String(r.score), 72), 72);
     if (r.message)
       fitOneLine(this.uiText(WIDTH / 2, r.score ? 535 : 460, r.message, 40, "#ffe9a8"), 40);
